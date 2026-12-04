@@ -1722,30 +1722,35 @@
     }
     return out;
   }
-  // Sefaria lists the aliyot as, e.g., 7 ranges plus the maftir (which repeats the end of the 7th),
-  // and a double parsha lists both sets. Drop any range inside the one before it, then use the 7
-  // real aliyot as the days, or, if there are more, group neighbouring aliyot (never splitting one).
-  function sevenDays(list) {
+  // Sefaria lists the aliyot as 7 ranges plus the maftir (which repeats the end of the 7th), and a
+  // double parsha lists both sets. A special maftir (Chanukah, Rosh Chodesh, Shekalim...) is read from
+  // verses outside the parsha altogether, so it is set aside rather than mixed into the breaks.
+  // The rest: drop any range inside the one before it, then use the 7 real aliyot as the days, or, if
+  // there are more, group neighbouring aliyot (never splitting one). Returns {days, extra}.
+  function sevenDays(list, parashaRef) {
     const at = (c, v) => c * 1000 + v;
-    const rs = (Array.isArray(list) ? list : []).filter(a => typeof a === 'string').map(a => ({ a, R: parseRange(a) })).filter(x => x.R);
+    const P = parseRange(parashaRef);
+    const all = (Array.isArray(list) ? list : []).filter(a => typeof a === 'string').map(a => ({ a, R: parseRange(a) })).filter(x => x.R);
+    const inside = x => !P || (x.R.book === P.book && at(x.R.c1, x.R.v1) >= at(P.c1, P.v1) && at(x.R.c2, x.R.v2) <= at(P.c2, P.v2));
+    const rs = all.filter(inside), extra = all.filter(x => !inside(x)).map(x => x.a);
     const out = [];
     rs.forEach(x => {
       const p = out[out.length - 1];
       if (p && at(x.R.c1, x.R.v1) >= at(p.R.c1, p.R.v1) && at(x.R.c2, x.R.v2) <= at(p.R.c2, p.R.v2)) return;
       out.push(x);
     });
-    if (out.length < 7) return null;
+    if (out.length < 7) return { days: null, extra };
     // The breaks must run forward without overlapping; if not, don't trust them.
-    for (let k = 1; k < out.length; k++) if (at(out[k].R.c1, out[k].R.v1) <= at(out[k - 1].R.c2, out[k - 1].R.v2)) return null;
-    if (out.length === 7) return out.map(x => x.a);
-    const days = [], base = Math.floor(out.length / 7), extra = out.length % 7;
+    for (let k = 1; k < out.length; k++) if (at(out[k].R.c1, out[k].R.v1) <= at(out[k - 1].R.c2, out[k - 1].R.v2)) return { days: null, extra };
+    if (out.length === 7) return { days: out.map(x => x.a), extra };
+    const days = [], base = Math.floor(out.length / 7), more = out.length % 7;
     let i = 0;
     for (let d = 0; d < 7; d++) {
-      const n = base + (d < extra ? 1 : 0), g = out.slice(i, i + n); i += n;
+      const n = base + (d < more ? 1 : 0), g = out.slice(i, i + n); i += n;
       const f = g[0].R, l = g[g.length - 1].R;
       days.push(`${f.book} ${f.c1}:${f.v1}-${l.c2}:${l.v2}`);
     }
-    return days;
+    return { days, extra };
   }
   // This week's (or last week's) parsha with its seven aliyot.
   const getParsha = (week = SET.shn.week) => once(`p:${week}:${diasporaFlag()}`, async () => {
@@ -1753,11 +1758,11 @@
     const it = items.find(i => /parash/i.test((i.title && i.title.en) || ''));
     if (!it) return null;
     const en = (it.displayValue && it.displayValue.en) || '', he = (it.displayValue && it.displayValue.he) || '';
-    let aliyot = sevenDays(it.extraDetails && it.extraDetails.aliyot);
-    let approx = false;
+    const sd = sevenDays(it.extraDetails && it.extraDetails.aliyot, it.ref);
+    let aliyot = sd.days, approx = false;
     if (!aliyot) { aliyot = await splitEven(it.ref); approx = true; }
     const haf = items.find(i => /haftar/i.test((i.title && i.title.en) || ''));
-    return { key: slug(en), en, he, ref: it.ref, heRef: it.heRef || '', aliyot, approx, haf: haf ? haf.ref : '' };
+    return { key: slug(en), en, he, ref: it.ref, heRef: it.heRef || '', aliyot, approx, extra: sd.extra, haf: haf ? haf.ref : '' };
   });
 
   // Rashi and Onkelos for every pasuk of one chapter: Map(verse index -> {rashi: [{ref, he}], onk}).
@@ -1969,6 +1974,9 @@
           h('a', { class: 'btn primary', href: refHash(mkRef(P.key, start)) }, start ? 'Continue ' : 'Read ', h('span', { lang: 'he', dir: 'rtl' }, dayLabel(start))),
           h('a', { class: 'btn', href: '#/dvar' }, "Quick d'var Torah"), dl, status)),
       h('section', { class: 'lib-section' }, h('h2', null, 'The week'), days),
+      P.extra && P.extra.length ? h('section', { class: 'lib-section' }, h('h2', null, 'Also read this Shabbat'),
+        h('p', { class: 'help' }, "Sefaria lists a special maftir this week. It isn't part of the seven daily portions above."),
+        h('div', { class: 'actions' }, P.extra.map(r => h('a', { class: 'btn', href: refHash(r) }, 'Special maftir: ', (parseRange(r) || {}).book || '', ' ', rangeLabel(r))))) : null,
       h('section', { class: 'lib-section' }, h('h2', null, 'Options'), shnOptionsEl(k => { if (k === 'font') return; renderShnayim(); })));
   }
 
