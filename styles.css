@@ -176,9 +176,8 @@ button { font: inherit; color: inherit; }
 .brow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.4em; background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat; }
 .brow .seg { margin: 0; }
 .brow .en { font-size: .82em; }
-.narrow .brow { gap: 0 1em; }
-.narrow .brow .he { font-size: .9em; }
-.narrow .brow .en { font-size: .74em; }
+/* On narrow screens the whole row shrinks, so the Chumash and its commentary keep their proportion */
+.narrow .brow { gap: 0 1em; font-size: .9em; }
 /* Trop: use a font that positions cantillation marks correctly */
 .trop .he { font-family: "Noto Serif Hebrew", var(--he); }
 .align-start .he, .align-start .en { text-align: start; }
@@ -266,17 +265,18 @@ body.in-reader #menu .lib-only { display: none; }
 
 /* Commentaries under each segment: smaller, set in, Rashi script by default */
 .seg > .a { display: inline-block; width: 0; }
-.comm-block { margin: -.2em 0 1em; padding-inline-start: .85em; border-inline-start: 2px solid var(--rule); font-size: .72em; }
+.comm-block { margin: -.1em 0 .9em; padding-inline-start: .85em; border-inline-start: 2px solid var(--rule); }
 .comm { margin: 0 0 .45em; line-height: 1.6; text-align: justify; orphans: 2; widows: 2; }
 .align-start .comm { text-align: start; }
-.comm.c-he { font-family: var(--comm-he, var(--he)); }
+.comm.c-he { font-family: var(--comm-he, var(--he)); font-size: calc(var(--comm-scale, .64) * 1em); }
 /* Dibbur hamatchil in square letters, as printed */
 .comm.c-he b, .comm.c-he strong, .comm-row .he b, .comm-row .he strong { font-family: var(--he); }
-.comm.c-en { font-family: var(--en); line-height: 1.45; }
+.comm.c-en { font-family: var(--en); line-height: 1.45; font-size: .72em; }
 .comm cite, .comm-row cite { font-style: normal; font-family: var(--ui); font-weight: 600; font-size: .78em; color: var(--accent); letter-spacing: .02em; }
-.comm-row { font-size: .72em; background: none; padding-inline-start: .6em; border-inline-start: 2px solid var(--rule); }
-.comm-row .he { font-family: var(--comm-he, var(--he)); line-height: 1.6; }
-.comm-row .en { font-size: 1em; line-height: 1.45; }
+.comm-row { background: none; padding-inline-start: .6em; border-inline-start: 2px solid var(--rule); }
+.comm-row .he { font-family: var(--comm-he, var(--he)); line-height: 1.6; font-size: calc(var(--comm-scale, .64) * 1em); }
+.comm-row .en { font-size: .72em; line-height: 1.45; }
+.comm.c-he cite, .comm-row .he cite { font-size: calc(.6 / var(--comm-scale, .64) * 1em); }
 .chips-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .chip-btn { display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--rule); background: var(--bg); border-radius: 999px; padding: .4em .85em; cursor: pointer; font-size: 14px; }
 .chip-btn .ch-he { font-family: var(--he); font-size: 16px; }
@@ -303,7 +303,7 @@ body.in-reader #menu .lib-only { display: none; }
   #print .he { line-height: 1.6; }
   #print .en { line-height: 1.4; }
   #print .n { color: #555; }
-  #print .comm-block { margin: 0 0 .6em; font-size: .78em; border-color: #bbb; }
+  #print .comm-block { margin: 0 0 .6em; border-color: #bbb; }
   #print .comm { line-height: 1.5; margin-bottom: .3em; }
   #print .note { color: #555; }
   .p-both .brow { margin: 0 0 .45em; background: linear-gradient(#bbb, #bbb) center / .4pt 100% no-repeat; }
@@ -353,15 +353,15 @@ body:not(.is-mikra) .mikra-only { display: none; }
 .mk-opts { margin-top: 4px; }
 /* Reader rows */
 .brow.mk-head { display: block; background: none; text-align: center; font-family: var(--he); font-weight: 700; color: var(--accent); font-size: .9em; margin: .2em 0 0; }
-.brow .mk { font-family: var(--comm-he, var(--he)); font-size: .8em; line-height: 1.65; text-align: start; }
-.brow .mk .onk-t { font-family: var(--he); font-size: 1.08em; }
-.brow .mk cite { font-style: normal; font-family: var(--ui); font-weight: 600; font-size: .78em; color: var(--accent); }
+.brow .mk { font-family: var(--comm-he, var(--he)); font-size: calc(var(--comm-scale, .64) * 1em); line-height: 1.65; text-align: start; }
+.brow .mk .onk-t { font-family: var(--he); font-size: calc(var(--onk-abs, .86) / var(--comm-scale, .64) * 1em); }
+.brow .mk cite { font-style: normal; font-family: var(--ui); font-weight: 600; font-size: calc(.6 / var(--comm-scale, .64) * 1em); color: var(--accent); }
 .mk-solo .brow { grid-template-columns: minmax(0, 1fr); background: none; }
 .mk-solo .brow .seg:last-child:not(:first-child) { display: none; }
 .mk-solo .brow.mk-head { display: block; }
 .tg { display: block; color: var(--accent); font-size: .88em; margin-top: .15em; line-height: 1.7; }
 .tg-plain { color: var(--accent); }
-.rs { display: block; font-family: var(--comm-he, var(--he)); font-size: .76em; line-height: 1.6; border-inline-start: 2px solid var(--rule); padding-inline-start: .6em; margin-top: .3em; color: var(--fg); }
+.rs { display: block; font-family: var(--comm-he, var(--he)); font-size: calc(var(--comm-scale, .64) * 1em); line-height: 1.6; border-inline-start: 2px solid var(--rule); padding-inline-start: .6em; margin-top: .3em; color: var(--fg); }
 .again { display: block; opacity: .75; margin-top: .3em; }
 @media print {
   .mk-solo .brow { background: none; }

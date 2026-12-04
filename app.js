@@ -26,7 +26,7 @@
     ['Inter', 'Inter (sans)'],
   ];
   const MARGINS = [0, 12, 32, 56, 88, 128];
-  const DEFAULTS = { lang: 'he', theme: 'auto', heFont: 'Frank Ruhl Libre', enFont: 'Crimson Pro', size: 21, lh: 1.78, margin: 2, cols: 'auto', nums: true, vowels: 'all', align: 'auto', ahead: 10, yomiHidden: [], comm: {}, commFont: 'classic', commVowels: 'off', select: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), tapSide: 'standard', tapZone: 35, ui: 'normal', wake: true, remTime: '07:30', print: { count: 0, paper: 'A4', cols: '2', size: 'M', margin: 'normal', comm: true } };
+  const DEFAULTS = { lang: 'he', theme: 'auto', heFont: 'Frank Ruhl Libre', enFont: 'Crimson Pro', size: 21, lh: 1.78, margin: 2, cols: 'auto', nums: true, vowels: 'all', align: 'auto', ahead: 10, yomiHidden: [], comm: {}, commFont: 'classic', commVowels: 'off', commSize: 'm', select: !(window.matchMedia && matchMedia('(pointer: coarse)').matches), tapSide: 'standard', tapZone: 35, ui: 'normal', wake: true, remTime: '07:30', print: { count: 0, paper: 'A4', cols: '2', size: 'M', margin: 'normal', comm: true } };
   const SET = Object.assign({}, DEFAULTS, readJSON(KEY_SET, {}));
 
   SET.shn = Object.assign({ fmt: 'side', left: 'rashi-onk', twice: false, only: false, week: 'this', loc: 'auto', done: {}, last: null }, SET.shn);
@@ -35,6 +35,7 @@
   const V = () => (S.data && S.data.mikra && !reader.hidden ? SET.shn.view : SET);
   function applyLook() {
     const v = V(), st = document.documentElement.style;
+    applyCommScale();
     ensureFont(v.heFont);
     st.setProperty('--he', `"${v.heFont}", "Frank Ruhl Libre", "Noto Serif Hebrew", "Times New Roman", serif`);
     st.setProperty('--fs', v.size + 'px');
@@ -45,6 +46,32 @@
   SET.dvar = Object.assign({ type: 'all', len: 'any' }, SET.dvar);   // Quick d'var Torah filters
   if (SET.commFont === 'rashi') SET.commFont = 'classic';   // the old default (Noto Rashi) is now "modern"
   // The family used for commentary text, if it isn't the regular font.
+  // Commentary (Rashi) is sized by letter height, not font size: Mekorot's letters are about 22% taller
+  // than Frank Ruhl's at the same size, so a plain "80%" left Rashi as big as the Chumash. The target is
+  // the commentary letter height as a share of the Chumash letter height, measured from the fonts in use.
+  const COMM_TARGET = { s: 0.70, m: 0.78, l: 0.88 };
+  const letterEmCache = new Map();
+  function letterEm(family) {
+    if (letterEmCache.has(family)) return letterEmCache.get(family);
+    // Only trust a font that has really loaded: before that the canvas silently measures a fallback.
+    try { if (!document.fonts.check(`100px "${family}"`, 'א') || ![...document.fonts].some(f => f.status === 'loaded' && f.family.replace(/^["']|["']$/g, '') === family)) return null; } catch { return null; }
+    const cx = document.createElement('canvas').getContext('2d');
+    cx.font = `400 100px "${family}"`;
+    const hs = [...'אבגדהוזחטיכלמנסעפצקרשת'].map(l => { const m = cx.measureText(l); return m.actualBoundingBoxAscent + m.actualBoundingBoxDescent; }).sort((a, b) => a - b);
+    const v = hs[Math.floor(hs.length / 2)] / 100;
+    if (v > 0.2) { letterEmCache.set(family, v); return v; }
+    return null;
+  }
+  function applyCommScale() {
+    const v = V(), target = COMM_TARGET[SET.commSize] || 0.78;
+    const bodyFam = flow.classList.contains('trop') ? 'Noto Serif Hebrew' : v.heFont;
+    const b = letterEm(bodyFam), c = letterEm(SET.commFont === 'classic' ? 'Mekorot' : SET.commFont === 'modern' ? 'Noto Rashi Hebrew' : v.heFont), o = letterEm(v.heFont);
+    const scale = b && c ? target * b / c : target / ({ classic: 1.22, modern: 1.13 }[SET.commFont] || 1);
+    const st = document.documentElement.style;
+    st.setProperty('--comm-scale', scale.toFixed(3));
+    // Targum (in the Hebrew font) a little larger than Rashi, as printed
+    st.setProperty('--onk-abs', (b && o ? 0.84 * b / o : 0.86).toFixed(3));
+  }
   const rashiFam = () => (SET.commFont === 'classic' ? 'Mekorot' : SET.commFont === 'modern' ? 'Noto Rashi Hebrew' : null);
   // Printed Rashi has no nikud; Sefaria's Rashi text does. Hidden unless asked for.
   const NIKUD_RE = /[\u0591-\u05AF\u05B0-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/g;
@@ -954,6 +981,8 @@
       updateQuick(); updateMkNav();
       const trop = !TROP_FONTS.has(SET.heFont) && TROP_RE.test(M.verses.map(v => v.he).join(''));
       flow.classList.toggle('trop', trop);
+    applyCommScale();
+      applyCommScale();
       S.fontWait = Promise.all([trop ? ensureFont('Noto Serif Hebrew') : null, rashiFam() ? ensureFont(rashiFam()) : null]);
       S.head = [h('h2', { class: 'sec', dir: 'rtl' }, S.data.heRef)];
       if (M.parsha.approx) S.head.push(h('p', { class: 'note' }, 'מחולק לשבעה חלקים שווים'));
@@ -1206,8 +1235,11 @@
   async function waitFonts() {
     try {
       if (S.fontWait) { await S.fontWait; await document.fonts.load('400 20px "Noto Serif Hebrew"', '\u05D0\u0591'); }
+      const fams = [V().heFont, rashiFam()].filter(Boolean);
+      await Promise.all(fams.map(f => document.fonts.load(`400 16px "${f}"`, 'אב').catch(() => {})));
       await document.fonts.ready;
     } catch {}
+    applyCommScale();
   }
   // Fetch the next few sections in the background so they open instantly and are saved for offline.
   async function readAhead(data, token) {
@@ -1354,7 +1386,7 @@
     $('m-lh').value = v.lh; $('m-lh-v').textContent = Number(v.lh).toFixed(2);
     $('m-margin').value = v.margin; $('m-margin-v').textContent = ['None', 'Narrow', 'Normal', 'Wide', 'Wider', 'Widest'][v.margin];
     $('m-nums').checked = SET.nums;
-    pressGroup('m-vowels', SET.vowels); pressGroup('m-align', SET.align); pressGroup('m-commfont', SET.commFont); pressGroup('m-commvowels', SET.commVowels);
+    pressGroup('m-vowels', SET.vowels); pressGroup('m-align', SET.align); pressGroup('m-commfont', SET.commFont); pressGroup('m-commvowels', SET.commVowels); pressGroup('m-commsize', SET.commSize);
     $('m-ahead').value = String(SET.ahead);
     pressGroup('m-tapside', SET.tapSide); pressGroup('m-tapzone', SET.tapZone); pressGroup('m-ui', SET.ui);
     $('m-wake').checked = SET.wake;
@@ -1416,6 +1448,7 @@
   bindGroup('m-vowels', 'vowels', rerender);
   bindGroup('m-align', 'align', relayout);
   bindGroup('m-commfont', 'commFont', relayoutAfterFonts);
+  bindGroup('m-commsize', 'commSize', rerender);
   bindGroup('m-commvowels', 'commVowels', rerender);
 
   // ================= Print =================
@@ -1929,6 +1962,7 @@
         h('button', { type: 'button', class: 'seg-btn', 'aria-pressed': String(SET[key] === v), onclick: () => { SET[key] = v; applySettings(); after('font'); } }, t))));
     const rashiFont = h('div', { class: 'mk-rashi-opts' },
       setGroup('Rashi font', 'commFont', [['classic', 'Classic'], ['modern', 'Modern'], ['same', 'Regular']]),
+      setGroup('Rashi size', 'commSize', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']]),
       setGroup('Vowels in Rashi', 'commVowels', [['off', 'Off'], ['on', 'On']]));
     return h('div', { class: 'opts mk-opts' },
       seg('Parsha', 'week', [['this', 'This week'], ['last', 'Last week']]),
